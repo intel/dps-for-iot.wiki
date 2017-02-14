@@ -33,3 +33,5 @@ A DPS network is a loosely connected collection of network nodes (devices) that 
 The picture below shows a mesh of subscriber and publisher nodes.
 
 ![DPS Mesh](wiki/images/dps_mesh.jpg)
+
+Subscriptions flood throughout the network and can be forwarded in either direction, also there may be multiple routes.  Publications only flow on routes that have matching subscriptions. Multicast publications are unsolicited and will be received by all nodes on the same subnet that are configured as multicast listeners. Unicast publications are only forwarded if the publication matches the subscriptions. In the steady state a publication reaching any node will be routed to all matching subscribers.
