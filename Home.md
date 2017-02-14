@@ -35,3 +35,37 @@ The picture below shows a mesh of subscriber and publisher nodes.
 ![DPS Mesh](wiki/images/dps_mesh.jpg)
 
 Subscriptions flood throughout the network and can be forwarded in either direction, also there may be multiple routes.  Publications only flow on routes that have matching subscriptions. Multicast publications are unsolicited and will be received by all nodes on the same subnet that are configured as multicast listeners. Unicast publications are only forwarded if the publication matches the subscriptions. In the steady state a publication reaching any node will be routed to all matching subscribers.
+
+## Message Types and Flow
+
+DPS has three DPS message types, subscriptions, publications, acknowledgments. Subscriptions and publications are both inherently point-to-multipoint. An explicit assumption is that in IoT use cases there are many more publishers than subscribers, publications are sent fairly frequently but subscriptions are relatively stable, that is subscriptions do not change frequently. To a large extent DPS has been designed around these assumptions; DPS would be good for implement an IoT network with a large number of sensors but not ideal for implementing a highly scalable peer-to-peer chat service. When a subscription does change only deltas for the subscription propagate through the network, this is typically less than a 100 bytes. Publications are routed to all subscribers that have subscription topics that match the publication topics as described above. 
+
+Publications and acknowledgments can be accompanied by a payload, subscriptions do not carry a payload. Acknowledgements are optional and must be explicitly requested by the publisher when sending a publication. A subscriber can send an acknowledgement to the publisher along with an optional payload, the acknowledgement reaches the publisher by hop-by-hop forwarding in the reverse path of the publication. The reverse path ages out fairly quickly so acknowledgements should be sent as soon as possible after receipt of a publication. A publisher may receive multiple acknowledgments if there are multiple subscribers.
+
+## Data Series
+
+DPS has built-in support for data series. In addition to topic strings, every publication has a UUID and serial number. Publications with same UUID (and topic strings) form a series, the serial number is incremented each time the publication is sent to the network. The UUID and serial number are available to the receiving subscribers. 
+
+## Retained Publications
+
+If there are no subscribers for the topic strings in a publication the publication will be discarded, typically at the first hop. There are use cases where it is desirable for a publication to be held for later delivery. MQTT has a feature that supports this use case; if an MQTT publication is flagged as “retained” the MQTT broker holds onto the publication until a subscriber is available to consume the message. DPS implements a similar feature where a TTL (time-to-live) can be set on a publication which is then held for delivery up until the time the TTL expires. For a publication to be retained it must match a subscription somewhere in the network, this allows specific nodes to take on responsibility for retaining matching publications. A retained publication can be replaced if the publisher sends a new publications having the same UUID but a later serial number. A retained publication can be explicitly expired by sending a new publication with the same UUID and a negative TTL.
+
+Retained publications provide support for sleepy nodes, that is, nodes that are only periodically active on the network. For example, a wireless sensor node publishes a telemetry reading in the payload of a retained publication with a ten minute TTL then drops into low power mode waking within ten to deliver the next reading. The most recent telemetry will be available to subscribers no matter when they join the network. Similarly a sleepy subscriber can periodically connect to the network to receive publications updates.
+
+## Security
+
+DPS has two security mechanisms: end-to-end encryption and link-layer encryption. Publication and acknowledgement messages can be encrypted end-to-end. The current implementation supports AES-CCM for message integrity checks over the body and payload and encryption of the payload. The format for encrypted messages is the COSE (CBOR Object Signing and Encryption) Encrypt0 format for authenticated and encrypted data as described in Internet draft [cose-msg-24](https://tools.ietf.org/html/draft-ietf-cose-msg-24).
+
+**Note: Security is not fully implemented in the current preview release. Specifically only pre-shared-keys are supported for end-to-end encryption and link-layer encryption is not yet implemented.**
+
+For privacy and to protect the network hop-by-hop links DPS uses link layer encryption where possible: DTLS for UDP, TLS for TCP, and transport-specific encryption for over non-IP networks. IP multicast packets do not use link-layer encryption. Because DPS is fundamentally a multi-hop mesh protocol payloads are secured end-to-end.
+
+As noted above publications and acknowledgement messages can be encrypted using COSE. The encryption in this case is end-to-end, the trust relationship is directly between the publishing node and the subscribing node, and intermediate nodes that simply route packets over the DPS mesh do not require a trust relationship with either the publishers or subscribers and do not hold decryption keys. The publication or acknowledgement data payload is encrypted, publications also carry the publication topic strings these are included in the encrypted payload. Message fields required for routing messages are integrity checked but obviously cannot be encrypted.  The sending port number and TTL change on each hop so cannot be included in the end-to-end integrity check. The COSE format includes an optional KID (key-identifier) field. Encrypted DPS messages always have a 16 byte KID which allows the different publications to use different encryption keys.
+
+Subscriptions do not carry payload data and the bit vectors carried in the payloads get recomputed at each hop. Unlike publications and acknowledgements, subscriptions do not use COSE and rely solely on encryption at the link-layer.
+Even when data is encrypted there are attack vectors based on traffic analysis. Traffic analysis is harder on a multi-hop mesh but because publications contain routing information that cannot be encrypted end-to-end. Specifically an attacker with access to a compromised node could use a dictionary attack to identify the topic strings in the publications and subscriptions flowing through that node.  Where this is a concern the publishing and subscribing end-points can agree on a shared private encoding of topic strings, for example HMAC with a shared seed.
+
+## Contents of Preview Release
+
+The preview release is a fully functional implementation of the DPS framework as described implemented in C. There is relatively complete documentation of the C APIs. For portability the implementation uses the libuv asynchronous I/O network library and currently builds and runs on Linux and Windows. There are also language bindings for Python and Node.js are generated using SWIG. There is sample code for each of the currently supported languages.
+
