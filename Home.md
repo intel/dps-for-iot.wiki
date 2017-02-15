@@ -69,4 +69,4 @@ Even when data is encrypted there are attack vectors based on traffic analysis. 
 
 The preview release is a fully functional implementation of the DPS framework as described implemented in C. There is relatively complete documentation of the C APIs. For portability the implementation uses the libuv asynchronous I/O network library and currently builds and runs on Linux and Windows. There are also language bindings for Python and Node.js are generated using SWIG. There is sample code for each of the currently supported languages.
 
-[DPS API Documentation](docs/html/pages.html)
+![DPS API Documentation](docs/html/pages.html)
